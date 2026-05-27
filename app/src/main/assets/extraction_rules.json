@@ -1,0 +1,16 @@
+{
+  "remote_config_version": 1,
+  "extraction_script": "(function() { var btns = document.querySelectorAll('button[data-url*=\".m3u8\"], button.hd_btn'); for (var i = 0; i < btns.length; i++) { var u = btns[i].getAttribute('data-url') || btns[i].getAttribute('data-src'); if (u && u.indexOf('.m3u8') !== -1) return u; } var src = document.querySelector('video source[src*=\".m3u8\"]'); if (src) return src.getAttribute('src'); var vid = document.querySelector('video[src*=\".m3u8\"]'); if (vid) return vid.getAttribute('src'); var scripts = document.querySelectorAll('script:not([src])'); for (var j = 0; j < scripts.length; j++) { var txt = scripts[j].textContent; var match = txt.match(/[\"'](https?:\\/\\/[^\"']+\\.m3u8[^\"']*?)[\"']/); if (match) return match[1]; } return null; })()",
+  "blocked_extensions": [
+    ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg",
+    ".css", ".woff", ".woff2", ".ttf", ".eot",
+    ".ico", ".pdf"
+  ],
+  "blocked_domains": [
+    "google-analytics", "doubleclick", "googlesyndication",
+    "facebook.net", "connect.facebook", "twitter.com/i/jot",
+    "analytics", "clickmagick", "popunder", "popads",
+    "trafficjunky", "exoclick", "adnxs", "onclick",
+    "mgid.com", "taboola", "outbrain"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Video Plyr",
+  "description": "Video Plyr - Professional High-Speed Video Player",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
