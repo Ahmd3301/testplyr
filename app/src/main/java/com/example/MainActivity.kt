@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
     private var blockedDomains = listOf<String>()
 
     companion object {
-        private const val POLL_INTERVAL_MS = 50L // فحص دوري فائق السرعة لقراءة الـ DOM
+        private const val POLL_INTERVAL_MS = 800L // Sane CPU-friendly polling interval for stable DOM reading without freezing the main thread
 
         private const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
@@ -219,6 +219,7 @@ class MainActivity : ComponentActivity() {
         mainWebView.settings.apply {
             javaScriptEnabled          = true
             domStorageEnabled          = true
+            databaseEnabled            = true
             allowFileAccess            = true
             allowContentAccess         = true
             mixedContentMode           = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
@@ -226,6 +227,7 @@ class MainActivity : ComponentActivity() {
             @Suppress("SetJavaScriptEnabled")
             allowFileAccessFromFileURLs    = true
             allowUniversalAccessFromFileURLs = true
+            @Suppress("DEPRECATION")
             setRenderPriority(WebSettings.RenderPriority.HIGH)
             cacheMode = WebSettings.LOAD_DEFAULT
         }
@@ -246,6 +248,25 @@ class MainActivity : ComponentActivity() {
                 return assetLoader.shouldInterceptRequest(url)
             }
 
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: android.webkit.SslErrorHandler?,
+                error: android.net.http.SslError?
+            ) {
+                handler?.proceed()
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    android.util.Log.e("WebViewError", "Error loading URL ${request?.url}: ${error?.description} (${error?.errorCode})")
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 isPageLoaded = true
@@ -256,11 +277,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        mainWebView.webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage?): Boolean {
+                consoleMessage?.let {
+                    android.util.Log.d("WebViewConsole", "${it.message()} -- From line ${it.lineNumber()} of ${it.sourceId()}")
+                }
+                return true
+            }
+        }
+
         val hasDeepLink = intent?.data != null
-        val targetUrl = if (hasDeepLink)
+        val targetUrl = if (hasDeepLink) {
             "https://appassets.androidplatform.net/assets/player.html?deeplink=true"
-        else
+        } else {
             "https://appassets.androidplatform.net/assets/player.html"
+        }
 
         mainWebView.loadUrl(targetUrl)
     }
@@ -274,13 +305,32 @@ class MainActivity : ComponentActivity() {
             if (!base64Data.isNullOrEmpty()) {
                 if (isPageLoaded) executePlaylistLoad(base64Data)
                 else pendingPlaylistData = base64Data
+            } else {
+                val directUrl = dataUri.getQueryParameter("url")
+                    ?: dataUri.getQueryParameter("link")
+                    ?: dataUri.getQueryParameter("src")
+                if (!directUrl.isNullOrEmpty()) {
+                    loadDirectUrl(directUrl)
+                }
             }
+        } else {
+            // رابط مباشر من الخارج أو ملف محلي
+            val directUrl = dataUri.toString()
+            loadDirectUrl(directUrl)
         }
     }
 
+    private fun loadDirectUrl(url: String) {
+        val playlistJson = "[{\"title\":\"بث خارجي\",\"src\":\"${url.replace("\"", "\\\"")}\"}]"
+        val base64 = android.util.Base64.encodeToString(playlistJson.toByteArray(), android.util.Base64.NO_WRAP)
+        if (isPageLoaded) executePlaylistLoad(base64)
+        else pendingPlaylistData = base64
+    }
+
     private fun executePlaylistLoad(base64Data: String) {
-        val clean = base64Data.replace("\\s".toRegex(), "")
-        mainWebView.evaluateJavascript("window.loadBase64Playlist('$clean')", null)
+        // إصلاح الخلل: استبدال المسافات الناتجة عن فك تشفير "+" بالرابط الخارجي
+        val restoredB64 = base64Data.replace(' ', '+').replace("\n", "").replace("\r", "")
+        mainWebView.evaluateJavascript("window.loadBase64Playlist('$restoredB64')", null)
     }
 
     // ============================================================
@@ -575,6 +625,7 @@ class MainActivity : ComponentActivity() {
                 if (!isExtracting) return
                 runOnUiThread {
                     extractorWebView?.evaluateJavascript(activeScript) { result ->
+                        if (!isExtracting) return@evaluateJavascript
                         val m3u8 = result?.trim()?.removeSurrounding("\"")
                         if (!m3u8.isNullOrEmpty() && m3u8 != "null") {
                             onM3u8Found(m3u8)
